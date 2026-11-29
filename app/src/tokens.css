@@ -1,0 +1,106 @@
+/* HalalProof design tokens.
+ * A light, institutional registry UI: white working surfaces on a cool grey
+ * canvas, one deep halal green for status and the primary action, and status
+ * colors that only ever mean status. IBM Plex Sans carries all text; Plex
+ * Mono is reserved for machine values (hashes, addresses, nonces). */
+:root {
+  color-scheme: light;
+
+  /* surfaces */
+  --canvas: #f3f5f7;
+  --surface: #ffffff;
+  --surface-2: #f8f9fb;
+  --surface-3: #eef1f4;
+  --ink: #15212c;
+  --ink-2: #3a4855;
+  --muted: #5b6875;
+  --subtle: #7d8a97;
+  --rule: #e3e8ed;
+  --rule-strong: #cfd6de;
+
+  /* brand: halal green */
+  --brand: #0b7a50;
+  --brand-hover: #096845;
+  --brand-press: #075838;
+  --brand-soft: #e8f4ee;
+  --brand-line: #b4dbc8;
+  --on-brand: #ffffff;
+  --focus: #1f6fd1;
+  --focus-ring: rgb(31 111 209 / 0.22);
+
+  /* status */
+  --ok: #0b7a50;
+  --ok-soft: #e8f4ee;
+  --ok-line: #b4dbc8;
+  --warn: #9a5a06;
+  --warn-soft: #fdf4e4;
+  --warn-line: #f0d6a6;
+  --bad: #b3261e;
+  --bad-soft: #fdeeec;
+  --bad-line: #f2c4bf;
+  --bad-solid: #b3261e;
+  --bad-solid-hover: #951e17;
+  --info: #1d5fbf;
+  --info-soft: #ecf3fd;
+  --info-line: #c3d7f3;
+
+  /* network */
+  --net-live: #0b7a50;
+  --net-sim: #9a5a06;
+
+  /* type */
+  --font-display: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --text-xs: 0.75rem; /* 12 */
+  --text-sm: 0.8125rem; /* 13 */
+  --text-md: 0.875rem; /* 14 body */
+  --text-lg: 1rem; /* 16 */
+  --text-xl: 1.25rem; /* 20 */
+  --text-2xl: 1.5rem; /* 24 */
+  --text-3xl: 1.75rem; /* 28 */
+
+  /* space (4px base) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+
+  /* shape: 6px controls, 10px panels, pills only for status */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+  --shadow-pop: 0 12px 32px -8px rgb(21 33 44 / 0.18), 0 2px 6px rgb(21 33 44 / 0.08);
+  --shadow-card: 0 1px 2px rgb(21 33 44 / 0.04);
+
+  /* layout */
+  --topbar-h: 56px;
+  --sidebar-w: 272px;
+  --rail-w: 304px;
+  --gutter: 32px;
+
+  /* motion */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+
+  --z-sticky: 200;
+  --z-toast: 500;
+}
+
+@media (max-width: 60rem) {
+  :root {
+    --gutter: 20px;
+  }
+}
+@media (max-width: 40rem) {
+  :root {
+    --gutter: 16px;
+  }
+}

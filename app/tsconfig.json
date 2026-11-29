@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowJs": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "types": ["vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "@contract/*": ["../contracts/src/*"]
+    }
+  },
+  "include": [
+    "src",
+    "vite.config.ts",
+    "../contracts/src/simulator.ts",
+    "../contracts/src/manifest.ts",
+    "../contracts/src/witnesses.ts",
+    "../contracts/src/reader.ts"
+  ]
+}

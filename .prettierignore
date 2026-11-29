@@ -1,0 +1,5 @@
+node_modules
+dist
+contracts/src/managed
+package-lock.json
+*.tsbuildinfo

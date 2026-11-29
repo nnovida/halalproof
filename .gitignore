@@ -1,0 +1,10 @@
+node_modules/
+app/dist/
+contracts/src/managed/halalproof/keys/
+contracts/src/managed/halalproof/zkir/
+.hallmark/salt
+*.log
+ops/.state/
+
+# TypeScript incremental build state
+*.tsbuildinfo

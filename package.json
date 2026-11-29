@@ -1,0 +1,41 @@
+{
+  "name": "halalproof",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "HalalProof: prove halal compliance without revealing the recipe. Midnight Buildathon (Wave 3).",
+  "workspaces": [
+    "contracts",
+    "app"
+  ],
+  "scripts": {
+    "compile": "npm --workspace contracts run compact",
+    "test": "npm --workspace contracts run test && npm --workspace app run test",
+    "typecheck": "npm --workspace contracts run typecheck && npm --workspace app run typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "dev": "npm --workspace app run dev",
+    "build": "npm --workspace app run build"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.1",
+    "puppeteer-core": "^25.18.1",
+    "typescript-eslint": "^8.74.0"
+  },
+  "overrides": {
+    "@effect/platform": "0.97.2"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}

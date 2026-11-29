@@ -1,0 +1,313 @@
+// HalalProof - halal attestations without leaking the recipe.
+// Midnight Buildathon, Wave 3. Apache-2.0.
+//
+// Privacy model
+// -------------
+// A factory holds a manifest (recipe line items, suppliers, quantities).
+// Only a Merkle root of that manifest ever reaches the ledger. An auditor
+// inspects the manifest off-chain, then attests on-chain to the exact root it
+// saw. A consumer, importer or regulator asks a question - "is this product
+// certified right now?", "is supplier S approved for this product?" - and the
+// contract answers with a proof, never with the manifest.
+//
+// Public: product id, manifest root, the auditor's and the manufacturer's
+// public keys, status, expiry, and the single booleans a verifier explicitly
+// asked for. Supplier slots are keyed under a salt derived from the
+// manufacturer's secret key, so the ledger does not say which suppliers a
+// product uses, and the manufacturer has exactly one slot per supplier.
+// Private: every manifest entry, quantity, supplier identity, and the recipe.
+//
+// Roles
+// -----
+// - Registry authority (the certification body): registers products and rotates
+//   manifests. Fixed at deployment.
+// - Auditor (assigned per product): attests and revokes.
+// - Manufacturer (assigned per product): commits supplier flags before the
+//   product is certified, and answers supplier challenges.
+// - Anyone: checks a certificate or reads back an answer, with no secret.
+
+pragma language_version 0.28;
+
+import CompactStandardLibrary;
+
+// Manifest trees are fixed at 256 leaves (depth 8).
+export ledger authority: Bytes<32>;
+export ledger products: Map<Bytes<32>, ProductRecord>;
+export ledger supplierCommitments: Map<Bytes<32>, Bytes<32>>;
+export ledger publishedAnswers: Map<Bytes<32>, Boolean>;
+export ledger registeredProducts: Counter;
+export ledger attestations: Counter;
+export ledger revocations: Counter;
+
+export enum AttestationStatus {
+    NONE,
+    CERTIFIED,
+    REVOKED,
+}
+
+// expiresAt is Unix seconds; a record with expiresAt = 0 has never been attested.
+export struct ProductRecord {
+    manifestRoot: Bytes<32>,
+    manifestCommitment: Bytes<32>,
+    auditor: Bytes<32>,
+    manufacturer: Bytes<32>,
+    status: AttestationStatus,
+    expiresAt: Uint<64>,
+}
+
+// ---------------------------------------------------------------------------
+// Private inputs (implemented in TypeScript on the holder's device).
+// ---------------------------------------------------------------------------
+witness localSecretKey(): Bytes<32>;
+witness manifestDigest(): Bytes<32>;
+witness manifestSalt(): Bytes<32>;
+witness manifestSiblings(): Vector<8, Bytes<32>>;
+witness manifestBits(): Vector<8, Boolean>;
+witness supplierApproved(): Boolean;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+// Derives the public key of a caller from its local secret.
+export pure circuit deriveKey(sk: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<2, Bytes<32>>>([pad(32, "halalproof:key:v1"), sk]);
+}
+
+// A manifest leaf binds one line item without revealing it.
+export pure circuit manifestLeaf(entry: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<2, Bytes<32>>>([pad(32, "halalproof:leaf:v1"), entry]);
+}
+
+// A supplier leaf binds the supplier identity to the approval flag, so the
+// factory cannot flip "approved" later without changing the manifest root.
+export pure circuit supplierLeaf(supplierId: Bytes<32>, approved: Boolean): Bytes<32> {
+    const flag: Bytes<32> = approved ? pad(32, "halalproof:approved:v1") : pad(32, "halalproof:rejected:v1");
+    return persistentHash<Vector<3, Bytes<32>>>([pad(32, "halalproof:supplier:v1"), supplierId, flag]);
+}
+
+export pure circuit nodeHash(left: Bytes<32>, right: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<3, Bytes<32>>>([pad(32, "halalproof:node:v1"), left, right]);
+}
+
+// Merkle fold, depth 8, unrolled because Compact has no mutable variables.
+circuit merkleRoot(leaf: Bytes<32>, siblings: Vector<8, Bytes<32>>, bits: Vector<8, Boolean>): Bytes<32> {
+    const r0 = bits[0] ? nodeHash(siblings[0], leaf) : nodeHash(leaf, siblings[0]);
+    const r1 = bits[1] ? nodeHash(siblings[1], r0) : nodeHash(r0, siblings[1]);
+    const r2 = bits[2] ? nodeHash(siblings[2], r1) : nodeHash(r1, siblings[2]);
+    const r3 = bits[3] ? nodeHash(siblings[3], r2) : nodeHash(r2, siblings[3]);
+    const r4 = bits[4] ? nodeHash(siblings[4], r3) : nodeHash(r3, siblings[4]);
+    const r5 = bits[5] ? nodeHash(siblings[5], r4) : nodeHash(r4, siblings[5]);
+    const r6 = bits[6] ? nodeHash(siblings[6], r5) : nodeHash(r5, siblings[6]);
+    const r7 = bits[7] ? nodeHash(siblings[7], r6) : nodeHash(r6, siblings[7]);
+    return r7;
+}
+
+// The commitment an auditor signs off on: the manifest digest under a salt.
+// Exported so the factory, the auditor tool and the tests derive the same value.
+export pure circuit manifestCommitment(digest: Bytes<32>, salt: Bytes<32>): Bytes<32> {
+    return persistentCommit<Bytes<32>>(digest, salt);
+}
+
+// The challenge an answer is bound to: one answer per (product, nonce, supplier).
+export pure circuit answerKey(productId: Bytes<32>, nonce: Bytes<32>, supplierId: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<4, Bytes<32>>>([pad(32, "halalproof:answer:v1"), productId, nonce, supplierId]);
+}
+
+// The manufacturer's supplier salt, derived from its secret key: a different
+// domain from deriveKey, so the public key does not reveal it. Deriving it
+// in-circuit (rather than taking it as a witness) leaves the manufacturer one
+// salt, hence one slot per supplier: it cannot commit both flags under two
+// salts and pick the convenient one later.
+export pure circuit supplierSaltOf(sk: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<2, Bytes<32>>>([pad(32, "halalproof:supplier-salt:v1"), sk]);
+}
+
+// Where one supplier's committed flag lives. The slot is bound to the manifest
+// version (its root), so a recipe rotation opens fresh slots, and to the
+// manufacturer's salt, so nobody without it can test a guessed supplier name
+// against the ledger.
+export pure circuit supplierKey(productId: Bytes<32>, manifestRoot: Bytes<32>, supplierId: Bytes<32>, salt: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<5, Bytes<32>>>([pad(32, "halalproof:supplier-key:v2"), productId, manifestRoot, supplierId, salt]);
+}
+
+// The blinding factor of one slot's flag commitment. Unique per slot, so two
+// suppliers with the same flag never share a commitment value on the ledger.
+export pure circuit supplierBlinding(slot: Bytes<32>, salt: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<3, Bytes<32>>>([pad(32, "halalproof:supplier-blind:v1"), slot, salt]);
+}
+
+// Commits a supplier's approval flag for the current manifest, once. Only the
+// product's manufacturer may do it, so nobody can squat a slot first, and only
+// before the product is certified: answers need a certificate in force, so
+// every flag is fixed before any challenge can be answered. A recipe rotation
+// returns the product to NONE and opens fresh slots.
+export circuit commitSupplier(productId: Bytes<32>, supplierId: Bytes<32>, approved: Boolean): [] {
+    const pid = disclose(productId);
+    assert(products.member(pid), "Product is not registered");
+    const record = products.lookup(pid);
+    const sk = localSecretKey();
+    assert(deriveKey(sk) == record.manufacturer, "Only the product's manufacturer may commit a supplier flag");
+    assert(record.status != AttestationStatus.REVOKED, "Product is revoked");
+    assert(record.status == AttestationStatus.NONE, "Supplier flags are fixed once the product is certified");
+    const salt = supplierSaltOf(sk);
+    const slot = disclose(supplierKey(pid, record.manifestRoot, supplierId, salt));
+    assert(!supplierCommitments.member(slot), "Supplier already committed");
+    supplierCommitments.insert(slot, persistentCommit<Boolean>(approved, supplierBlinding(slot, salt)));
+}
+
+// ---------------------------------------------------------------------------
+// Registration (registry authority)
+// ---------------------------------------------------------------------------
+
+constructor(authorityKey: Bytes<32>) {
+    authority = disclose(authorityKey);
+}
+
+export circuit registerProduct(
+    productId: Bytes<32>,
+    manifestRoot: Bytes<32>,
+    manifestCommitment: Bytes<32>,
+    auditorKey: Bytes<32>,
+    manufacturerKey: Bytes<32>,
+): [] {
+    const pid = disclose(productId);
+    assert(deriveKey(localSecretKey()) == authority, "Only the registry authority may register a product");
+    assert(!products.member(pid), "Product already registered");
+    products.insert(pid, ProductRecord {
+        manifestRoot: disclose(manifestRoot),
+        manifestCommitment: disclose(manifestCommitment),
+        auditor: disclose(auditorKey),
+        manufacturer: disclose(manufacturerKey),
+        status: AttestationStatus.NONE,
+        expiresAt: 0,
+    });
+    registeredProducts.increment(1);
+}
+
+// A recipe change rotates the root and voids the old attestation. Supplier
+// slots are bound to the root, so the manufacturer commits flags afresh.
+export circuit updateManifest(productId: Bytes<32>, newRoot: Bytes<32>, newCommitment: Bytes<32>): [] {
+    const pid = disclose(productId);
+    assert(deriveKey(localSecretKey()) == authority, "Only the registry authority may rotate a manifest");
+    assert(products.member(pid), "Product is not registered");
+    const record = products.lookup(pid);
+    assert(record.status != AttestationStatus.REVOKED, "Product is revoked");
+    products.insert(pid, ProductRecord {
+        manifestRoot: disclose(newRoot),
+        manifestCommitment: disclose(newCommitment),
+        auditor: record.auditor,
+        manufacturer: record.manufacturer,
+        status: AttestationStatus.NONE,
+        expiresAt: 0,
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Attestation (auditor)
+// ---------------------------------------------------------------------------
+
+// The auditor proves it holds the opening of the manifest commitment the
+// registry published: the digest of the manifest document it reviewed and the
+// salt. Neither is revealed.
+export circuit attest(productId: Bytes<32>, expiresAt: Uint<64>): [] {
+    const pid = disclose(productId);
+    const exp = disclose(expiresAt);
+    assert(products.member(pid), "Product is not registered");
+    const record = products.lookup(pid);
+    assert(deriveKey(localSecretKey()) == record.auditor, "Only the assigned auditor may attest");
+    assert(record.status != AttestationStatus.REVOKED, "Product is revoked");
+    assert(persistentCommit<Bytes<32>>(manifestDigest(), manifestSalt()) == record.manifestCommitment,
+        "Auditor did not see this manifest");
+    // The kernel exposes comparisons against block time, not the clock itself.
+    assert(kernel.blockTimeLessThan(exp), "Expiry must be in the future");
+    products.insert(pid, ProductRecord {
+        manifestRoot: record.manifestRoot,
+        manifestCommitment: record.manifestCommitment,
+        auditor: record.auditor,
+        manufacturer: record.manufacturer,
+        status: AttestationStatus.CERTIFIED,
+        expiresAt: exp,
+    });
+    attestations.increment(1);
+}
+
+// Revocation is public, immediate and final.
+export circuit revoke(productId: Bytes<32>): [] {
+    const pid = disclose(productId);
+    assert(products.member(pid), "Product is not registered");
+    const record = products.lookup(pid);
+    const caller = deriveKey(localSecretKey());
+    const isAuditor = disclose(caller == record.auditor);
+    const isAuthority = disclose(caller == authority);
+    assert(isAuditor || isAuthority, "Only the auditor or the registry authority may revoke");
+    assert(record.status != AttestationStatus.REVOKED, "Already revoked");
+    products.insert(pid, ProductRecord {
+        manifestRoot: record.manifestRoot,
+        manifestCommitment: record.manifestCommitment,
+        auditor: record.auditor,
+        manufacturer: record.manufacturer,
+        status: AttestationStatus.REVOKED,
+        expiresAt: record.expiresAt,
+    });
+    revocations.increment(1);
+}
+
+// ---------------------------------------------------------------------------
+// Public verification
+// ---------------------------------------------------------------------------
+
+// The headline a consumer sees behind a QR code: certified, unexpired, and
+// until when. An id the registry does not know reads as not certified, so a
+// counterfeit label gets a plain "no" rather than an error.
+export circuit checkCertification(productId: Bytes<32>): [Boolean, Uint<64>] {
+    const pid = disclose(productId);
+    if (!products.member(pid)) {
+        return [false, 0];
+    }
+    const record = products.lookup(pid);
+    const valid = record.status == AttestationStatus.CERTIFIED
+        && kernel.blockTimeLessThan(record.expiresAt);
+    return [disclose(valid), record.expiresAt];
+}
+
+// ---------------------------------------------------------------------------
+// Selective disclosure
+// ---------------------------------------------------------------------------
+
+// The manufacturer answers a verifier's challenge about one supplier. It proves
+// the supplier leaf is in the certified manifest (Merkle path) and that the
+// approval flag is the one it committed for this manifest. Only the boolean is
+// published, under a key the verifier's nonce determines.
+export circuit answerSupplierQuery(productId: Bytes<32>, nonce: Bytes<32>, supplierId: Bytes<32>): [] {
+    const pid = disclose(productId);
+    assert(products.member(pid), "Product is not registered");
+    const record = products.lookup(pid);
+    assert(record.status == AttestationStatus.CERTIFIED, "Product is not certified");
+    assert(kernel.blockTimeLessThan(record.expiresAt), "Certificate has expired");
+
+    const sk = localSecretKey();
+    assert(deriveKey(sk) == record.manufacturer, "Only the product's manufacturer may answer a supplier challenge");
+
+    const approved = supplierApproved();
+    assert(merkleRoot(supplierLeaf(supplierId, approved), manifestSiblings(), manifestBits()) == record.manifestRoot,
+        "Supplier is not part of this manifest");
+
+    const salt = supplierSaltOf(sk);
+    const slot = disclose(supplierKey(pid, record.manifestRoot, supplierId, salt));
+    assert(supplierCommitments.member(slot), "Supplier was never committed");
+    assert(supplierCommitments.lookup(slot) == persistentCommit<Boolean>(approved, supplierBlinding(slot, salt)),
+        "Approval flag does not match its commitment");
+
+    const key = disclose(answerKey(pid, nonce, supplierId));
+    assert(!publishedAnswers.member(key), "Answer already published for this challenge");
+    publishedAnswers.insert(key, disclose(approved));
+}
+
+// The verifier reads the answer for its own nonce back. A different nonce
+// cannot fish for a nicer answer.
+export circuit verifyAnswer(productId: Bytes<32>, nonce: Bytes<32>, supplierId: Bytes<32>): Boolean {
+    const key = answerKey(disclose(productId), disclose(nonce), disclose(supplierId));
+    assert(publishedAnswers.member(key), "No published answer for this challenge");
+    return publishedAnswers.lookup(key);
+}
