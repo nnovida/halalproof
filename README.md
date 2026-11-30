@@ -11,6 +11,10 @@ approved or rejected, bound to the flag the manufacturer committed before the ce
 
 Built for the Midnight Buildathon, Wave 3. Apache-2.0.
 
+- **Live app:** [halalproof-production.up.railway.app](https://halalproof-production.up.railway.app)
+- **Demo video (2:57):** [youtu.be/YbS9u2S3TIc](https://youtu.be/YbS9u2S3TIc), one real run on Midnight Preview
+- **Pitch deck:** [docs/halalproof-deck.pdf](docs/halalproof-deck.pdf)
+
 ## Try it in three minutes
 
 ```sh
