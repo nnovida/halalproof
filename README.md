@@ -71,6 +71,35 @@ Kopi Susu Gula Aren:
 http://localhost:5173/#/verify/70726f647563742d310000000000000000000000000000000000000000000000?contract=2b0d6d1ace624088650e6b700800c9a5bcae5e5105aa918fda8eec53cccbcb99
 ```
 
+### The demo video's deployment
+
+The demo video is one run on a second deployment, made on 30 Nov 2026 from the same 1AM wallet.
+The hosted public page at [halalproof-production.up.railway.app](https://halalproof-production.up.railway.app) trusts
+the registry keys of both deployments.
+
+| Contract           | `374daa43acac44f53101cb008b99f6b5aa15f37371fab1fbba6afe9747a71aac` |
+| ------------------ | ------------------------------------------------------------------ |
+| Registry authority | `b18898862783da3b728195a6b7581da0377ca29e66b0d59980ecaae81aa110ee` |
+| Deployed           | 30 Nov 2026 through 1AM, with the three sample products registered |
+
+In the video, Rendang Daging Sapi goes the whole way: registered with two suppliers, both flags committed, attested,
+one supplier check answered approved and one rejected, then revoked. After the revocation the public page reads
+_Certificate revoked_.
+
+| Block  | Call                  | Transaction                                                                                                                             |
+| ------ | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 332848 | `deploy`              | [`c3f65b220b59…`](https://preview.midnightexplorer.com/transactions/0xc3f65b220b596228bfce02b82bc026e1372814d196223c8b36ddf6c98306eeb2) |
+| 332882 | `registerProduct`     | [`0bca3ded8e51…`](https://preview.midnightexplorer.com/transactions/0x0bca3ded8e517db208109f5e4c39340fec20aa6e6ab766eeddfe34cb85bdfba0) |
+| 332890 | `registerProduct`     | [`b46114b83d60…`](https://preview.midnightexplorer.com/transactions/0xb46114b83d60cf05a13bb073ea5475df57152f3b358a969166e4f73872981932) |
+| 332899 | `registerProduct`     | [`229895bef787…`](https://preview.midnightexplorer.com/transactions/0x229895bef787485e2c370d122d096f72422303c9ce968c86b11a0a06637deb7c) |
+| 333169 | `registerProduct`     | [`70cab65dd2b1…`](https://preview.midnightexplorer.com/transactions/0x70cab65dd2b13be517d0872f11f18fd80ee6f6c370a67d863da1fed5148ff586) |
+| 333183 | `commitSupplier`      | [`8b196e56333f…`](https://preview.midnightexplorer.com/transactions/0x8b196e56333fc3d1b164c4044ac8fb8fa7bad710bb4d5e71ef93697a0265248a) |
+| 333196 | `commitSupplier`      | [`de5a7f02a3d3…`](https://preview.midnightexplorer.com/transactions/0xde5a7f02a3d3b5f683e3a30786d22945b588cc783c1a17622ff2e0fc1a3b72ac) |
+| 333212 | `attest`              | [`2a74c818f6ee…`](https://preview.midnightexplorer.com/transactions/0x2a74c818f6ee2f9721fae3f15bd79175b2e7bf2c38937e970745e52199c04323) |
+| 333226 | `answerSupplierQuery` | [`1c6eb0a6449a…`](https://preview.midnightexplorer.com/transactions/0x1c6eb0a6449a9613c772ff45de87fe5ecc75ab55693fed8bee5de62d20f2d5a7) |
+| 333236 | `answerSupplierQuery` | [`b0fec15db05a…`](https://preview.midnightexplorer.com/transactions/0xb0fec15db05a199719ccfccb683e32328b4fd321c07b2ad3aacff10f0a45607c) |
+| 333246 | `revoke`              | [`eaabadff78a9…`](https://preview.midnightexplorer.com/transactions/0xeaabadff78a98c33c42aa10d66a0204bec36ea987cda16dd0b54956049fb0660) |
+
 ## Why privacy is load-bearing here
 
 A halal certificate is only worth something if the certifier saw the ingredients and their sources. The ingredients
@@ -240,7 +269,7 @@ docker run -p 6300:6300 midnightntwrk/proof-server:9.0.2   # 9.x matches ledger 
 ```
 
 1AM then only balances, signs and submits; its own fee proof carries none of this app's witnesses. On that server
-(Ryzen 9 5950X) each of the four supplier answers now on Preview took 7.7 to 8.0 s to prove, and 22 to 35 s from the
+(Ryzen 9 5950X) each of the first four supplier answers on Preview took 7.7 to 8.0 s to prove, and 22 to 35 s from the
 start of proving to its block.
 
 ### Production hygiene
@@ -321,13 +350,12 @@ Done:
 - Neither overflows horizontally from 390 to 1440 px.
 - 1AM is integrated for Preview. It proved the deploy, registrations, attestations and supplier commits; answering a
   supplier check needs a local proof server (one `docker run`), because 1AM's prover refuses its 172 MB key.
-- The contract is deployed on Preview from a funded 1AM wallet, and deploy, register, commit, attest and answer have
-  all gone on chain (13 transactions, listed above). The public page reads it back from the Preview indexer.
+- The contract is deployed on Preview from a funded 1AM wallet, and deploy, register, commit, attest, answer and revoke
+  have all gone on chain (24 transactions over two deployments, listed above). The public page reads them back from
+  the Preview indexer.
 
 Open, honestly:
 
-- Revoke has not yet gone on chain on Preview. It runs against the same contract in the simulator and is tested up to
-  the wallet.
 - The sample catalogue (product, maker and supplier names) is illustrative. Products can be added from the console,
   with the manifest typed in by hand; a real deployment would load it from the manufacturer's own systems.
 
