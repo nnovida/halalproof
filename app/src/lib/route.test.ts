@@ -1,14 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { parseRoute, verifyHash } from './route';
+import { parseRoute, sectionHash, verifyHash } from './route';
 
 const ID = '70726f647563742d30' + '00'.repeat(23);
 const CONTRACT = 'c0ffee'.repeat(11).slice(0, 64);
 
 describe('route', () => {
-  it('sends anything but a verify link to the console', () => {
-    expect(parseRoute('')).toEqual({ kind: 'console' });
-    expect(parseRoute('#/')).toEqual({ kind: 'console' });
-    expect(parseRoute('#product')).toEqual({ kind: 'console' });
+  it('sends anything but a verify link to the console, on its overview unless a section is named', () => {
+    expect(parseRoute('')).toEqual({ kind: 'console', section: 'overview' });
+    expect(parseRoute('#/')).toEqual({ kind: 'console', section: 'overview' });
+    expect(parseRoute('#product')).toEqual({ kind: 'console', section: 'overview' });
+    expect(parseRoute('#/products')).toEqual({ kind: 'console', section: 'products' });
+    expect(parseRoute('#/checks')).toEqual({ kind: 'console', section: 'checks' });
+    expect(parseRoute('#/activity')).toEqual({ kind: 'console', section: 'activity' });
+    expect(parseRoute('#/nowhere')).toEqual({ kind: 'console', section: 'overview' });
+  });
+
+  it('round-trips the console sections', () => {
+    for (const section of ['overview', 'products', 'checks', 'activity'] as const) {
+      expect(parseRoute(sectionHash(section))).toEqual({ kind: 'console', section });
+    }
   });
 
   it('reads the product and, when present, a well-formed contract address', () => {

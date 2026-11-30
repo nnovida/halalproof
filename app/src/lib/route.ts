@@ -1,6 +1,7 @@
 // Hash routes, so the app works from any static host without rewrites.
 //
-//   #/                                   the registry console
+//   #/                                   the registry console (overview)
+//   #/products, #/checks, #/activity     the console's other sections
 //   #/verify/<productIdHex>               public check against the in-tab simulator
 //   #/verify/<productIdHex>?contract=<a>  public check against a Preview contract
 //   …&n=<name>&m=<maker>                  the name on the label, for a product added after
@@ -12,8 +13,12 @@ import { hex } from '@contract/witnesses';
 /** The name and maker a label prints, as its link carries them. */
 export type LabelName = { readonly name: string; readonly maker: string };
 
+/** The console's sections, one per item in its navigation. */
+export const SECTIONS = ['overview', 'products', 'checks', 'activity'] as const;
+export type Section = (typeof SECTIONS)[number];
+
 export type Route =
-  | { readonly kind: 'console' }
+  | { readonly kind: 'console'; readonly section: Section }
   | {
       readonly kind: 'verify';
       readonly productId: Uint8Array | null;
@@ -28,7 +33,10 @@ const CONTRACT = /^[0-9a-fA-F]{64,}$/;
 export function parseRoute(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#/, '').split('?');
   const parts = path.split('/').filter(Boolean);
-  if (parts[0] !== 'verify') return { kind: 'console' };
+  if (parts[0] !== 'verify') {
+    const section = SECTIONS.find((s) => s === parts[0]) ?? 'overview';
+    return { kind: 'console', section };
+  }
   const params = new URLSearchParams(query);
   const contract = params.get('contract');
   // A damaged contract address must not quietly fall back to the in-tab
@@ -57,6 +65,11 @@ export function verifyHash(productId: Uint8Array, contract: string | null, label
   }
   const query = params.toString();
   return `#/verify/${hex(productId)}${query ? `?${query}` : ''}`;
+}
+
+/** The hash for a console section. */
+export function sectionHash(section: Section): string {
+  return section === 'overview' ? '#/' : `#/${section}`;
 }
 
 /** An absolute link to `hash` on this deployment, for a QR code or a share. */

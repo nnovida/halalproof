@@ -99,50 +99,53 @@ const waitText = (page, t, timeout = 60000) =>
   await page.screenshot({ path: `${shots}/1-simulator.png` });
 
   // The simulator still answers through the shared Registry: check, then revoke.
-  await clickText(page, '.table button', 'Run check');
+  await clickText(page, '.detail-tabs button', 'Supplier checks');
+  await clickText(page, '.supplier-row button', 'Run check');
   await waitText(page, 'Approved');
-  await clickText(page, '.page-head__actions .btn', 'Revoke certificate');
-  await clickText(page, 'dialog .btn', 'Revoke certificate');
+  await clickText(page, '.detail-actions button', 'Revoke certificate');
+  await clickText(page, 'dialog[open] button', 'Revoke certificate');
+  await clickText(page, '.detail-tabs button', 'Overview');
   await waitText(page, 'Certificate revoked');
-  const activity = await page.evaluate(() => document.querySelector('.activity')?.innerText ?? '');
+  const activity = await page.evaluate(() => document.querySelector('.activity-panel')?.innerText ?? '');
   if (!/Checked Example Meats: approved/.test(activity) || !/Revoked the certificate/.test(activity)) {
     fail(`activity log is missing the calls: ${activity}`);
   }
   if (/ tx /.test(activity)) fail('a simulator call was logged with a transaction id');
 
   // The label code opens the public page, which reads the same ledger.
-  const qr = await page.evaluate(() => !!document.querySelector('.share svg.qr path')?.getAttribute('d'));
+  await clickText(page, '.detail-tabs button', 'Label code');
+  const qr = await page.evaluate(() => !!document.querySelector('.label-area svg.qr path')?.getAttribute('d'));
   if (!qr) fail('the label QR code did not render');
-  await clickText(page, '.share a', 'Open the public page');
+  await clickText(page, '.label-area a', 'Open the public page');
   await waitText(page, 'What this check tells you');
-  const publicText = await page.evaluate(() => document.querySelector('.public')?.innerText ?? '');
+  const publicText = await page.evaluate(() => document.querySelector('.public-page')?.innerText ?? '');
   if (!publicText.includes('Certificate revoked')) fail(`public page does not show the revocation: ${publicText}`);
   if (!publicText.includes('Bakso Sapi Premium')) fail('public page does not name the product');
   await page.screenshot({ path: `${shots}/1b-verify.png` });
-  await clickText(page, '.public a', 'Open the registry console');
-  await waitText(page, 'Ledger totals');
-  const kept = await page.evaluate(() => document.querySelector('.activity')?.innerText ?? '');
+  await clickText(page, '.public-backline a', 'Open the registry console');
+  await waitText(page, 'Registered products');
+  const kept = await page.evaluate(() => document.querySelector('.activity-panel')?.innerText ?? '');
   if (!/Revoked the certificate/.test(kept)) fail('the activity log was lost on the way back from the public page');
 
   // 2. Preview: detected, connect, unlock. Its activity log starts empty.
-  await clickText(page, '.mode__btn', 'Preview testnet');
+  await clickText(page, '.mode-switch button', 'Preview testnet');
   await waitText(page, 'Connect 1AM to use the Preview testnet');
-  const previewLog = await page.evaluate(() => document.querySelector('.activity')?.innerText ?? '');
+  const previewLog = await page.evaluate(() => document.querySelector('.activity-panel')?.innerText ?? '');
   if (previewLog) fail(`simulator calls leaked into the Preview activity log: ${previewLog}`);
   await page.screenshot({ path: `${shots}/2-connect.png` });
-  await clickText(page, 'main .btn', 'Connect 1AM');
+  await clickText(page, 'main .button', 'Connect 1AM');
   await waitText(page, 'Unlock the role keys');
   if ((await page.$eval('#passphrase', (el) => el.type)) !== 'password') fail('the passphrase is typed in clear');
-  await clickText(page, '.pass .btn', 'Generate');
+  await clickText(page, '.pass .button', 'Generate');
   await page.waitForFunction(() => document.querySelector('#passphrase')?.value.length >= 16);
   await page.screenshot({ path: `${shots}/3-unlock.png` });
-  await clickText(page, '.pass .btn', 'Unlock');
+  await clickText(page, '.pass .button', 'Unlock');
   await waitText(page, 'Deploy HalalProof to Preview');
   await waitText(page, 'No DUST');
   await page.screenshot({ path: `${shots}/4-setup.png` });
 
   // 3. Deploy: reaches 1AM, which declines; the screen says so and stays resumable.
-  await clickText(page, 'main .btn', 'Deploy and register');
+  await clickText(page, 'main .button', 'Deploy and register');
   await waitText(page, 'declined in 1AM', 120000);
   await page.screenshot({ path: `${shots}/5-declined.png` });
   const calls = await page.evaluate(() => window.__oneAmCalls);
@@ -221,65 +224,74 @@ const waitText = (page, t, timeout = 60000) =>
   await page.evaluate(() => localStorage.setItem('halalproof:mode', 'simulator'));
   await page.reload({ waitUntil: 'networkidle0' });
   await waitText(page, 'Certified halal');
-  await clickText(page, '.sidebar button', 'Register a product');
-  await page.waitForSelector('dialog.dialog--wide[open]');
+  await clickText(page, '.heading-actions button', 'Register product');
+  await page.waitForSelector('dialog.modal[open] .modal-wide');
   // An empty form explains itself instead of sending anything.
   await clickText(page, 'dialog[open] button[type=submit]', 'Register product');
   await waitText(page, 'Enter the product name.');
-  const fields = await page.$$('dialog[open] .register__grid input');
+  const fields = await page.$$('dialog[open] .form-grid input');
   await fields[0].type('Rendang Daging');
   await fields[1].type('Dapur Ibu');
-  await page.type('dialog[open] .register__row input.register__input', 'Pasar Sapi Sejahtera');
+  await page.type('dialog[open] .supplier-input-row input.supplier-name-input', 'Pasar Sapi Sejahtera');
   await clickText(page, 'dialog[open] button', 'Add a supplier');
-  const rows = await page.$$('dialog[open] .register__row');
-  await (await rows[1].$('input.register__input')).type('Santan Murni');
+  const rows = await page.$$('dialog[open] .supplier-input-row');
+  await (await rows[1].$('input.supplier-name-input')).type('Santan Murni');
   await (await rows[1].$('input[type=checkbox]')).click();
   await page.type('dialog[open] textarea', 'Beef 60%\nCoconut milk');
-  if (await page.$('dialog[open] .register__error')) fail('the form kept a complaint after it was fixed');
+  if (await page.$('dialog[open] .form-error')) fail('the form kept a complaint after it was fixed');
   await page.screenshot({ path: `${shots}/10-register-dialog.png` });
   await clickText(page, 'dialog[open] button[type=submit]', 'Register product');
   await page
     .waitForFunction(() => !document.querySelector('dialog[open]'), { timeout: 30000 })
     .catch(() => fail('the register dialog never closed'));
   await page
-    .waitForFunction(() => document.querySelector('.page-title')?.textContent === 'Rendang Daging', { timeout: 30000 })
+    .waitForFunction(() => document.querySelector('.detail-heading h2')?.textContent === 'Rendang Daging', {
+      timeout: 30000,
+    })
     .catch(() => fail('the new product was not selected'));
-  const count = await page.$eval('.sidebar .count', (e) => e.textContent);
+  const count = await page.$eval('.product-panel .soft-count', (e) => e.textContent);
   if (count !== '4') fail(`expected 4 registered products, saw ${count}`);
   // Through the contract: commit both flags, attest, answer one supplier check.
   // Each call locks the buttons until it settles: wait for its log entry before the next.
+  await clickText(page, '.detail-tabs button', 'Supplier checks');
   for (const supplier of ['Pasar Sapi Sejahtera', 'Santan Murni']) {
-    await clickText(page, '.table button', 'Commit flag');
+    await clickText(page, '.supplier-row button', 'Commit flag');
     await waitText(page, `Committed the approval flag for ${supplier}`);
   }
-  await clickText(page, '.page-head__actions button', 'Attest as auditor');
+  await clickText(page, '.detail-actions button', 'Attest as auditor');
+  await clickText(page, 'dialog[open] button', 'Attest as auditor');
   await waitText(page, 'Attested Rendang Daging');
+  await clickText(page, '.detail-tabs button', 'Overview');
   await waitText(page, 'Certified halal');
-  await clickText(page, '.table button', 'Run check');
+  await clickText(page, '.detail-tabs button', 'Supplier checks');
+  await clickText(page, '.supplier-row button', 'Run check');
   await waitText(page, 'Checked Pasar Sapi Sejahtera: approved');
   await page.screenshot({ path: `${shots}/11-registered.png`, fullPage: true });
 
   // The label link carries the name; the public page shows it only because it hashes to the id.
-  const link = await page.$eval('.share__link code', (e) => e.textContent);
+  await clickText(page, '.detail-tabs button', 'Label code');
+  const link = await page.$eval('.label-area .copy-url code', (e) => e.textContent);
   const hash = link.slice(link.indexOf('#'));
   if (!hash.includes('n=Rendang')) fail(`the label link does not carry the name: ${hash}`);
   await page.evaluate((h) => (location.hash = h), hash);
   await waitText(page, 'matches the product id');
-  const title = await page.$eval('.public__title', (e) => e.textContent);
+  const title = await page.$eval('.public-product-name', (e) => e.textContent);
   if (title !== 'Rendang Daging') fail(`public page titled "${title}"`);
   await waitText(page, 'Certified halal');
   // A copied code with another name gets a warning and no name.
   await page.evaluate((h) => (location.hash = h.replace('n=Rendang', 'n=Bakso')), hash);
   await waitText(page, 'does not match the product');
-  const forged = await page.$eval('.public__title', (e) => e.textContent);
+  await page.waitForSelector('.public-product-name');
+  const forged = await page.$eval('.public-product-name', (e) => e.textContent);
   if (forged !== 'Unlisted product') fail(`a forged name was shown: "${forged}"`);
   await page.screenshot({ path: `${shots}/12-forged-name.png`, fullPage: true });
 
   // The form at phone width.
   await page.evaluate(() => (location.hash = '#/'));
   await page.setViewport({ width: 390, height: 844 });
-  await clickText(page, '.sidebar button', 'Register a product');
-  await page.waitForSelector('dialog.dialog--wide[open]');
+  await page.waitForSelector('.heading-actions button:not([disabled])');
+  await clickText(page, '.heading-actions button', 'Register product');
+  await page.waitForSelector('dialog.modal[open] .modal-wide');
   await new Promise((r) => setTimeout(r, 400)); // let the opening animation finish
   const spill = await page.$eval('dialog[open]', (d) => d.scrollWidth - d.clientWidth);
   if (spill > 0) fail(`the register dialog overflows by ${spill}px at 390px`);

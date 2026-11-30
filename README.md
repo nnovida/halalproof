@@ -30,7 +30,7 @@ three sample products. No wallet is needed.
    supplier checks are refused by the contract itself, not by the UI.
 4. **Kopi Susu Gula Aren** has never been attested. Press **Attest as auditor**. Each call lands in the activity log on
    the right.
-5. Press **Register a product** under the product list. Enter a name, a maker, the suppliers with the manufacturer's
+5. Press **Register product** at the top of the page. Enter a name, a maker, the suppliers with the manufacturer's
    approval flag for each, and optionally recipe lines. Then commit the flags, attest, and run a supplier check on it.
 
 **Preview testnet** (top-right switch) runs the same screens against your own deployment on Midnight Preview, through

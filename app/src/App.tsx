@@ -4,19 +4,22 @@
 import { useState } from 'react';
 import { Console } from './Console';
 import { VerifyPage } from './VerifyPage';
-import { useRoute } from './lib/route';
-import './app.css';
+import { type Section, useRoute } from './lib/route';
+import './dashboard.css';
 
 export function App() {
   const route = useRoute();
   const [consoleOpened, setConsoleOpened] = useState(route.kind === 'console');
   if (route.kind === 'console' && !consoleOpened) setConsoleOpened(true);
+  // The section the console last showed, kept while the public page is open.
+  const [section, setSection] = useState<Section>(route.kind === 'console' ? route.section : 'overview');
+  if (route.kind === 'console' && route.section !== section) setSection(route.section);
 
   return (
     <>
       {consoleOpened ? (
         <div hidden={route.kind !== 'console'}>
-          <Console />
+          <Console section={section} />
         </div>
       ) : null}
       {route.kind === 'verify' ? (

@@ -1,6 +1,7 @@
 import './polyfill';
 // Fonts ship with the app: no third-party request learns who opened a label.
-import '@fontsource-variable/ibm-plex-sans';
+import '@fontsource-variable/dm-sans';
+import '@fontsource-variable/manrope';
 import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
 import { StrictMode } from 'react';

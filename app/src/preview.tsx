@@ -23,19 +23,8 @@ import {
   shortWalletAddress,
   waitForOneAm,
 } from './wallet';
-import {
-  IconAlert,
-  IconCheck,
-  IconExternal,
-  IconEye,
-  IconEyeOff,
-  IconInfo,
-  IconKey,
-  IconShieldCheck,
-  IconSpinner,
-  IconWallet,
-  IconX,
-} from './icons';
+import { Check, ExternalLink, Eye, EyeOff, KeyRound, ShieldCheck, Wallet, X } from 'lucide-react';
+import { Alert, Spinner } from './components/ui';
 
 type ChainModule = typeof Chain;
 let chainModule: Promise<ChainModule> | null = null;
@@ -370,24 +359,39 @@ export function usePreview(active: boolean) {
 }
 
 // ---------------------------------------------------------------------------
-// Top bar chip
+// The wallet, at the foot of the sidebar
 
-export function WalletChip({ preview, onCopied }: { preview: Preview; onCopied: (t: string) => void }) {
+export function WalletState({ preview, onCopied }: { preview: Preview; onCopied: (t: string) => void }) {
   const { stage, session } = preview;
-  if (stage.kind === 'disconnected') {
+  if (stage.kind === 'off' || stage.kind === 'detecting' || stage.kind === 'connecting') {
     return (
-      <button type="button" className="btn btn--secondary btn--sm" onClick={preview.connect}>
-        <IconWallet size={15} />
-        Connect 1AM
-      </button>
+      <div className="wallet-state" role="status">
+        <span className="wallet-orb" aria-hidden="true">
+          <Spinner size={16} />
+        </span>
+        <span>
+          <b>{stage.kind === 'connecting' ? 'Connecting…' : 'Looking for 1AM…'}</b>
+          <small>Midnight Preview wallet</small>
+        </span>
+      </div>
     );
   }
-  if (stage.kind === 'connecting' || stage.kind === 'detecting') {
+  if (stage.kind === 'missing' || stage.kind === 'disconnected') {
     return (
-      <span className="wallet wallet--pending" role="status">
-        <IconSpinner size={14} />
-        {stage.kind === 'connecting' ? 'Connecting…' : 'Looking for 1AM…'}
-      </span>
+      <div className="wallet-state">
+        <span className="wallet-orb" aria-hidden="true">
+          <Wallet size={16} />
+        </span>
+        <span>
+          <b>{stage.kind === 'missing' ? '1AM not installed' : '1AM not connected'}</b>
+          <small>Needed for Preview calls</small>
+        </span>
+        {stage.kind === 'disconnected' ? (
+          <button type="button" className="wallet-action" onClick={preview.connect}>
+            Connect
+          </button>
+        ) : null}
+      </div>
     );
   }
   if (!session) return null;
@@ -401,31 +405,40 @@ export function WalletChip({ preview, onCopied }: { preview: Preview; onCopied: 
     }
   };
   return (
-    <span className="wallet">
-      <button type="button" className="wallet__id" onClick={copy} title={`${session.unshieldedAddress}\nClick to copy`}>
+    <div className="wallet-state">
+      <span className="wallet-orb" aria-hidden="true">
         {/* Only inline icons: a hosted one would tell its server who opened the app. */}
         {/^data:image\/(png|jpeg|gif|webp|svg\+xml)[;,]/i.test(session.icon) ? (
-          <img className="wallet__icon" src={session.icon} alt="" width={18} height={18} />
+          <img src={session.icon} alt="" width={18} height={18} />
         ) : (
-          <IconWallet size={15} />
+          <Wallet size={16} />
         )}
-        <code>{shortWalletAddress(session.unshieldedAddress)}</code>
-      </button>
-      <span
-        className={`wallet__dust wallet__dust--${dustReady ? 'ok' : 'warn'}`}
-        title={
-          session.dust
-            ? `DUST balance ${session.dust.balance} SPECK, cap ${session.dust.cap} SPECK`
-            : '1AM did not report a DUST balance'
-        }
-      >
-        <span className="badge__dot" aria-hidden="true" />
-        {dustReady ? 'DUST ready' : 'No DUST'}
       </span>
-      <button type="button" className="icon-btn" onClick={preview.disconnect} aria-label="Disconnect 1AM">
-        <IconX size={14} />
+      <span>
+        <button
+          type="button"
+          className="wallet-address"
+          onClick={copy}
+          title={`${session.unshieldedAddress}\nClick to copy`}
+        >
+          {shortWalletAddress(session.unshieldedAddress)}
+        </button>
+        <small
+          className={dustReady ? 'dust-ok' : 'dust-warn'}
+          title={
+            session.dust
+              ? `DUST balance ${session.dust.balance} SPECK, cap ${session.dust.cap} SPECK`
+              : '1AM did not report a DUST balance'
+          }
+        >
+          <span className="dust-dot" aria-hidden="true" />
+          {dustReady ? 'DUST ready' : 'No DUST'}
+        </small>
+      </span>
+      <button type="button" className="icon-button" onClick={preview.disconnect} aria-label="Disconnect 1AM">
+        <X size={15} aria-hidden="true" />
       </button>
-    </span>
+    </div>
   );
 }
 
@@ -434,17 +447,17 @@ export function WalletChip({ preview, onCopied }: { preview: Preview; onCopied: 
 
 function Panel({ icon, title, step, children }: { icon: ReactNode; title: string; step: string; children: ReactNode }) {
   return (
-    <section className="card gate" aria-labelledby="gate-title">
-      <div className="gate__body">
-        <div className="gate__top">
-          <span className="gate__icon">{icon}</span>
-          <span className="gate__step">{step}</span>
-        </div>
-        <h1 className="gate__title" id="gate-title">
-          {title}
-        </h1>
-        {children}
+    <section className="panel gate" aria-labelledby="gate-title">
+      <div className="gate-top">
+        <span className="gate-icon" aria-hidden="true">
+          {icon}
+        </span>
+        <span className="gate-step">{step}</span>
       </div>
+      <h2 className="gate-title" id="gate-title">
+        {title}
+      </h2>
+      {children}
     </section>
   );
 }
@@ -452,15 +465,9 @@ function Panel({ icon, title, step, children }: { icon: ReactNode; title: string
 function GateError({ preview }: { preview: Preview }) {
   if (!preview.error) return null;
   return (
-    <div className="alert alert--bad" role="alert">
-      <IconAlert size={18} />
-      <div>
-        <p className="alert__body">{preview.error}</p>
-      </div>
-      <button type="button" className="icon-btn" onClick={() => preview.setError(null)} aria-label="Dismiss">
-        <IconX size={15} />
-      </button>
-    </div>
+    <Alert tone="bad" onDismiss={() => preview.setError(null)}>
+      {preview.error}
+    </Alert>
   );
 }
 
@@ -469,8 +476,8 @@ export function PreviewGate({ preview, onSimulator }: { preview: Preview; onSimu
 
   if (stage.kind === 'off' || stage.kind === 'detecting') {
     return (
-      <div className="loading" role="status">
-        <IconSpinner size={20} />
+      <div className="panel loading-panel" role="status">
+        <Spinner size={20} />
         Looking for the 1AM wallet in this browser…
       </div>
     );
@@ -478,20 +485,20 @@ export function PreviewGate({ preview, onSimulator }: { preview: Preview; onSimu
 
   if (stage.kind === 'missing') {
     return (
-      <Panel icon={<IconWallet size={22} />} title="1AM is not installed in this browser" step="Step 1 / 3 · Install">
-        <p className="gate__text">
+      <Panel icon={<Wallet size={22} />} title="1AM is not installed in this browser" step="Step 1 of 3 · Install">
+        <p className="gate-text">
           Preview runs HalalProof on the Midnight Preview testnet. Every call is signed and paid for by the 1AM wallet,
           so the extension has to be installed and set to the {NETWORK_ID} network.
         </p>
-        <div className="gate__actions">
-          <a className="btn btn--primary" href={ONEAM_INSTALL_URL} target="_blank" rel="noreferrer">
+        <div className="gate-actions">
+          <a className="button button-primary" href={ONEAM_INSTALL_URL} target="_blank" rel="noreferrer">
             Get 1AM
-            <IconExternal size={15} />
+            <ExternalLink size={15} aria-hidden="true" />
           </a>
-          <button type="button" className="btn btn--secondary" onClick={() => void preview.detect()}>
+          <button type="button" className="button button-secondary" onClick={() => void preview.detect()}>
             Check again
           </button>
-          <button type="button" className="link-btn" onClick={onSimulator}>
+          <button type="button" className="text-button" onClick={onSimulator}>
             Back to the simulator
           </button>
         </div>
@@ -501,23 +508,23 @@ export function PreviewGate({ preview, onSimulator }: { preview: Preview; onSimu
 
   if (stage.kind === 'disconnected' || stage.kind === 'connecting') {
     return (
-      <Panel icon={<IconWallet size={22} />} title="Connect 1AM to use the Preview testnet" step="Step 1 / 3 · Connect">
-        <p className="gate__text">
+      <Panel icon={<Wallet size={22} />} title="Connect 1AM to use the Preview testnet" step="Step 1 of 3 · Connect">
+        <p className="gate-text">
           HalalProof asks 1AM for your addresses, for proofs and for DUST to pay fees. 1AM shows each transaction for
           approval; nothing is sent without it.
         </p>
         <GateError preview={preview} />
-        <div className="gate__actions">
+        <div className="gate-actions">
           <button
             type="button"
-            className="btn btn--primary"
+            className="button button-primary"
             onClick={preview.connect}
             disabled={stage.kind === 'connecting'}
           >
-            {stage.kind === 'connecting' ? <IconSpinner size={16} /> : <IconWallet size={16} />}
+            {stage.kind === 'connecting' ? <Spinner /> : <Wallet size={16} aria-hidden="true" />}
             {stage.kind === 'connecting' ? 'Waiting for 1AM…' : 'Connect 1AM'}
           </button>
-          <button type="button" className="link-btn" onClick={onSimulator}>
+          <button type="button" className="text-button" onClick={onSimulator}>
             Back to the simulator
           </button>
         </div>
@@ -528,8 +535,8 @@ export function PreviewGate({ preview, onSimulator }: { preview: Preview; onSimu
   if (stage.kind === 'locked' || stage.kind === 'opening') {
     const opening = stage.kind === 'opening';
     return (
-      <Panel icon={<IconKey size={22} />} title="Unlock the role keys" step="Step 2 / 3 · Unlock">
-        <p className="gate__text">
+      <Panel icon={<KeyRound size={22} />} title="Unlock the role keys" step="Step 2 of 3 · Unlock">
+        <p className="gate-text">
           The registry, auditor and manufacturer keys, the manifest salt and the supplier salt are stored only in this
           browser, encrypted with a passphrase. 1AM never sees them. Use the same passphrase each time you come back.
         </p>
@@ -541,14 +548,13 @@ export function PreviewGate({ preview, onSimulator }: { preview: Preview; onSimu
             void preview.unlock();
           }}
         >
-          <label className="pass__label" htmlFor="passphrase">
+          <label className="pass-label" htmlFor="passphrase">
             Passphrase
           </label>
-          <div className="pass__row">
-            <span className="pass__field">
+          <div className="pass-row">
+            <span className="pass-field">
               <input
                 id="passphrase"
-                className="pass__input"
                 type={preview.reveal ? 'text' : 'password'}
                 autoComplete="off"
                 spellCheck={false}
@@ -559,28 +565,28 @@ export function PreviewGate({ preview, onSimulator }: { preview: Preview; onSimu
               />
               <button
                 type="button"
-                className="icon-btn pass__reveal"
+                className="icon-button pass-reveal"
                 onClick={() => preview.setReveal(!preview.reveal)}
                 aria-label={preview.reveal ? 'Hide passphrase' : 'Show passphrase'}
                 aria-pressed={preview.reveal}
               >
-                {preview.reveal ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+                {preview.reveal ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
               </button>
             </span>
             <button
               type="button"
-              className="btn btn--secondary"
+              className="button button-secondary"
               onClick={() => void preview.generate()}
               disabled={opening}
             >
               Generate
             </button>
           </div>
-          <p className="pass__hint" id="pass-hint">
+          <p className="pass-hint" id="pass-hint">
             At least 16 characters from three of: upper case, lower case, digits, symbols. Write it down; it cannot be
             recovered.
           </p>
-          <label className="check">
+          <label className="check-line">
             <input
               type="checkbox"
               checked={preview.remember}
@@ -589,9 +595,9 @@ export function PreviewGate({ preview, onSimulator }: { preview: Preview; onSimu
             />
             Stay unlocked until this tab closes
           </label>
-          <div className="gate__actions">
-            <button type="submit" className="btn btn--primary" disabled={opening || !preview.passphrase}>
-              {opening ? <IconSpinner size={16} /> : <IconKey size={16} />}
+          <div className="gate-actions">
+            <button type="submit" className="button button-primary" disabled={opening || !preview.passphrase}>
+              {opening ? <Spinner /> : <KeyRound size={16} aria-hidden="true" />}
               {opening ? 'Opening…' : 'Unlock'}
             </button>
           </div>
@@ -605,46 +611,38 @@ export function PreviewGate({ preview, onSimulator }: { preview: Preview; onSimu
     const firstOpen = preview.steps.findIndex((s) => !s.done);
     return (
       <Panel
-        icon={<IconShieldCheck size={22} />}
+        icon={<ShieldCheck size={22} />}
         title={stage.demo ? 'Finish registering the products' : 'Deploy HalalProof to Preview'}
-        step="Step 3 / 3 · Deploy"
+        step="Step 3 of 3 · Deploy"
       >
-        <p className="gate__text">
+        <p className="gate-text">
           {stage.demo
             ? 'The contract is on Preview. The sample products still have to be registered by the registry authority, one transaction each.'
             : 'This deploys your own copy of the contract and registers the three sample products: four transactions, each approved by you in 1AM. 1AM proves the three registrations itself, which can take a minute each.'}
         </p>
         {!dustReady ? (
-          <div className="alert alert--info">
-            <IconInfo size={18} />
-            <p className="alert__body">
-              1AM reports no DUST, and every transaction pays its fee in DUST. Get tNIGHT from the{' '}
-              <a href={FAUCET_URL} target="_blank" rel="noreferrer">
-                Preview faucet
-              </a>{' '}
-              and designate it for DUST in 1AM first.
-            </p>
-          </div>
+          <Alert tone="info">
+            1AM reports no DUST, and every transaction pays its fee in DUST. Get tNIGHT from the{' '}
+            <a href={FAUCET_URL} target="_blank" rel="noreferrer">
+              Preview faucet
+            </a>{' '}
+            and designate it for DUST in 1AM first.
+          </Alert>
         ) : null}
         <GateError preview={preview} />
         <ol className="setup">
           {preview.steps.map((s, i) => {
             const current = stage.running && i === firstOpen;
             return (
-              <li
-                key={s.key}
-                className={`setup__step${s.done ? ' setup__step--done' : ''}${current ? ' setup__step--current' : ''}`}
-              >
-                <span className="setup__mark" aria-hidden="true">
-                  {s.done ? <IconCheck size={14} /> : current ? <IconSpinner size={14} /> : i + 1}
+              <li key={s.key} className={`setup-step${s.done ? ' setup-done' : ''}${current ? ' setup-current' : ''}`}>
+                <span className="setup-mark" aria-hidden="true">
+                  {s.done ? <Check size={14} /> : current ? <Spinner size={14} /> : i + 1}
                 </span>
-                <span className="setup__label">
+                <span className="setup-label">
                   {s.label}
-                  {current && preview.phase ? (
-                    <span className="setup__phase">{PHASE_LABEL[preview.phase]}…</span>
-                  ) : null}
+                  {current && preview.phase ? <span className="setup-phase">{PHASE_LABEL[preview.phase]}…</span> : null}
                   {s.tx ? (
-                    <a className="setup__tx" href={explorerTxUrl(s.tx.hash)} target="_blank" rel="noreferrer">
+                    <a className="tx-link" href={explorerTxUrl(s.tx.hash)} target="_blank" rel="noreferrer">
                       tx {shortTx(s.tx.hash)} · block {s.tx.block}
                     </a>
                   ) : null}
@@ -654,18 +652,18 @@ export function PreviewGate({ preview, onSimulator }: { preview: Preview; onSimu
             );
           })}
         </ol>
-        <div className="gate__actions">
+        <div className="gate-actions">
           <button
             type="button"
-            className="btn btn--primary"
+            className="button button-primary"
             onClick={() => void preview.runSetup()}
             disabled={stage.running}
           >
-            {stage.running ? <IconSpinner size={16} /> : <IconShieldCheck size={16} />}
+            {stage.running ? <Spinner /> : <ShieldCheck size={16} aria-hidden="true" />}
             {stage.running ? 'Working…' : stage.demo ? 'Register the products' : 'Deploy and register'}
           </button>
           {stage.running ? (
-            <span className="gate__note">Keep this tab open until the last step is confirmed.</span>
+            <span className="gate-note">Keep this tab open until the last step is confirmed.</span>
           ) : null}
         </div>
       </Panel>
